@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="tr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Taskly Pro | Logic Dashboard</title>
+
+    <link rel="stylesheet" href="output.css">
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap"
+        rel="stylesheet">
+
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #010409;
+            color: white;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            overflow-x: hidden;
+        }
+
+        .bg-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            background: radial-gradient(circle at top, #1e1b4b 0%, #010409 100%);
+        }
+
+        .glass-panel {
+            background: rgba(13, 17, 23, 0.75);
+            backdrop-filter: blur(40px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 40px;
+            box-shadow: 0 40px 100px rgba(0, 0, 0, 0.8);
+        }
+
+        @keyframes titleAppearing {
+            0% {
+                opacity: 0;
+                transform: translateY(40px) scale(0.9);
+                letter-spacing: -15px;
+                filter: blur(10px);
+            }
+
+            100% {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+                letter-spacing: -5px;
+                filter: blur(0);
+            }
+        }
+
+        @keyframes titleBreath {
+            0% {
+                opacity: 1;
+                filter: brightness(1);
+                transform: scale(1);
+            }
+
+            50% {
+                opacity: 0.5;
+                filter: brightness(1.6);
+                transform: scale(1.03);
+            }
+
+            100% {
+                opacity: 1;
+                filter: brightness(1);
+                transform: scale(1);
+            }
+        }
+
+        .animate-title {
+            animation: titleAppearing 1.8s forwards, titleBreath 8s ease-in-out infinite alternate 1.8s;
+        }
+
+        .word-to {
+            color: #6366f1;
+            text-shadow: 0 0 20px rgba(99, 102, 241, 0.4);
+        }
+
+        .word-do {
+            color: #10b981;
+            text-shadow: 0 0 20px rgba(16, 185, 129, 0.4);
+        }
+
+        .word-list {
+            color: #a855f7;
+            text-shadow: 0 0 20px rgba(168, 85, 247, 0.4);
+        }
+
+        .custom-scroll::-webkit-scrollbar {
+            width: 4px;
+        }
+
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+        }
+
+        @keyframes dartThrow {
+            0% {
+                transform: translate(-200px, -200px) rotate(-90deg) scale(3);
+                opacity: 0;
+            }
+
+            100% {
+                transform: translate(0, 0) rotate(0deg) scale(1);
+                opacity: 1;
+            }
+        }
+
+        .dart-hit {
+            position: absolute;
+            top: -35px;
+            left: -30px;
+            font-size: 70px;
+            z-index: 10;
+            animation: dartThrow 0.8s cubic-bezier(0.18, 0.89, 0.32, 1.28) 0.5s forwards;
+            opacity: 0;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="bg-container"></div>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+
+        function App() {
+            const [data, setData] = useState(() => {
+                const s = localStorage.getItem('taskly_logic_v1');
+                return s ? JSON.parse(s) : [];
+            });
+
+            const [val, setVal] = useState('');
+            const [prior, setPrior] = useState('low'); // low, med, high
+            const [cat, setCat] = useState('task'); // task, note
+
+            const [placeholder, setPlaceholder] = useState('');
+            const fullText = "Bugün aklında ne var?";
+            useEffect(() => {
+                let idx = 0; let isDel = false; let t;
+                const type = () => {
+                    const spd = isDel ? 60 : 120;
+                    if (!isDel && idx <= fullText.length) { setPlaceholder(fullText.substring(0, idx)); idx++; }
+                    else if (isDel && idx >= 0) { setPlaceholder(fullText.substring(0, idx)); idx--; }
+                    if (idx > fullText.length) { isDel = true; t = setTimeout(type, 1800); }
+                    else if (idx < 0) { isDel = false; t = setTimeout(type, 600); }
+                    else { t = setTimeout(type, spd); }
+                };
+                type(); return () => clearTimeout(t);
+            }, []);
+
+            useEffect(() => { localStorage.setItem('taskly_logic_v1', JSON.stringify(data)); }, [data]);
+
+            const tasks = useMemo(() => data.filter(d => d.type === 'task'), [data]);
+            const notes = useMemo(() => data.filter(d => d.type === 'note'), [data]);
+            const stats = useMemo(() => {
+                const total = tasks.length;
+                const done = tasks.filter(t => t.completed).length;
+                return { total, perc: total === 0 ? 0 : Math.round((done / total) * 100) };
+            }, [tasks]);
+
+            const addItem = (e) => {
+                if (e) e.preventDefault();
+                if (!val.trim()) return;
+                const newItem = {
+                    id: Date.now().toString(),
+                    text: val.trim(),
+                    type: cat,
+                    completed: false,
+                    prior: prior,
+                };
+                setData([newItem, ...data]);
+                setVal('');
+            };
+
+            const toggleTask = (id) => {
+                const newData = data.map(d => d.id === id ? { ...d, completed: !d.completed } : d);
+                setData(newData);
+                if (!data.find(d => d.id === id).completed) {
+                    confetti({ particleCount: 40, spread: 70, origin: { y: 0.8 } });
+                }
+            };
+
+            const getPriorColor = (p) => {
+                if (p === 'low') return '#10b981'; // Green
+                if (p === 'med') return '#facc15'; // Yellow
+                return '#ef4444'; // Red
+            };
+
+            const getPriorLabel = (p) => {
+                if (p === 'low') return 'AZ';
+                if (p === 'med') return 'ORTA';
+                return 'ACİL 🔥';
+            };
+
+            return (
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minHeight: '100vh', padding: '40px' }}>
+                    <div style={{ textAlign: 'center', marginBottom: '20px' }}>
+                        <div style={{ fontSize: '20px', fontWeight: '800', letterSpacing: '6px', marginBottom: '10px' }}>
+                            <span className="word-to">TO</span> <span className="word-do">DO</span> <span className="word-list">LIST</span>
+                        </div>
+                        <h1 className="animate-title" style={{ fontSize: '70px', fontWeight: '900', margin: '0', letterSpacing: '-5px', background: 'linear-gradient(to bottom, #fff, #94a3b8)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>Planla. Başar.</h1>
+                    </div>
+
+                    {/* Quick Add Section */}
+                    <div className="glass-panel" style={{ width: '100%', maxWidth: '900px', padding: '30px', marginBottom: '50px' }}>
+                        <form onSubmit={addItem} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                            <div style={{ display: 'flex', gap: '15px' }}>
+                                <input
+                                    type="text" value={val} onChange={e => setVal(e.target.value)}
+                                    placeholder={placeholder}
+                                    style={{ flex: 1, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '20px', padding: '20px', color: 'white', fontSize: '18px', outline: 'none' }}
+                                />
+                                <button style={{ padding: '0 40px', background: 'white', color: 'black', border: 'none', borderRadius: '20px', fontWeight: '900', cursor: 'pointer' }}>EKLE</button>
+                            </div>
+
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                <div style={{ display: 'flex', gap: '15px' }}>
+                                    <button type="button" onClick={() => setCat('task')} style={{ padding: '10px 25px', borderRadius: '15px', border: 'none', background: cat === 'task' ? '#6366f1' : 'rgba(255,255,255,0.05)', color: 'white', fontWeight: 'bold', cursor: 'pointer' }}>✓ Görev</button>
+                                    <button type="button" onClick={() => setCat('note')} style={{ padding: '10px 25px', borderRadius: '15px', border: 'none', background: cat === 'note' ? '#f59e0b' : 'rgba(255,255,255,0.05)', color: 'white', fontWeight: 'bold', cursor: 'pointer' }}>📝 Not</button>
+                                </div>
+
+                                {cat === 'task' && (
+                                    <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                                        <span style={{ fontSize: '10px', fontWeight: '800', color: '#475569', marginRight: '5px' }}>ÖNCELİK:</span>
+                                        <button type="button" onClick={() => setPrior('low')} style={{ padding: '8px 15px', borderRadius: '10px', border: 'none', background: prior === 'low' ? '#10b981' : 'rgba(16,185,129,0.1)', color: prior === 'low' ? 'black' : '#10b981', fontWeight: 'bold', cursor: 'pointer' }}>Az</button>
+                                        <button type="button" onClick={() => setPrior('med')} style={{ padding: '8px 15px', borderRadius: '10px', border: 'none', background: prior === 'med' ? '#facc15' : 'rgba(250,204,21,0.1)', color: prior === 'med' ? 'black' : '#facc15', fontWeight: 'bold', cursor: 'pointer' }}>Orta</button>
+                                        <button type="button" onClick={() => setPrior('high')} style={{ padding: '8px 15px', borderRadius: '10px', border: 'none', background: prior === 'high' ? '#ef4444' : 'rgba(239,68,68,0.1)', color: prior === 'high' ? 'white' : '#ef4444', fontWeight: 'bold', cursor: 'pointer' }}>Acil</button>
+                                    </div>
+                                )}
+                            </div>
+                        </form>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '380px 1fr', gap: '40px', width: '100%', maxWidth: '1400px' }}>
+                        {/* LEFT: NOTES */}
+                        <div className="glass-panel" style={{ padding: '30px', height: 'fit-content' }}>
+                            <h2 style={{ fontSize: '22px', fontWeight: '800', marginBottom: '25px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                <span style={{ color: '#f59e0b' }}>📝</span> Notlarım
+                            </h2>
+                            <div className="custom-scroll" style={{ maxHeight: '600px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                                {notes.map(n => (
+                                    <div key={n.id} style={{ padding: '15px 20px', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)', borderRadius: '20px', position: 'relative' }}>
+                                        <p style={{ margin: 0, fontSize: '15px', color: '#fbbf24' }}>{n.text}</p>
+                                        <button onClick={() => setData(data.filter(x => x.id !== n.id))} style={{ position: 'absolute', top: '10px', right: '10px', background: 'none', border: 'none', color: '#fbbf24', opacity: 0.3, cursor: 'pointer' }}>✕</button>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* RIGHT: TASKS */}
+                        <div className="glass-panel" style={{ padding: '40px', position: 'relative' }}>
+                            <span className="dart-hit">🎯</span>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: '30px' }}>
+                                <div><h2 style={{ fontSize: '28px', fontWeight: '800', margin: 0 }}>Günün Planı</h2><p style={{ color: '#6366f1', fontSize: '12px', fontWeight: 'bold', marginTop: '5px' }}>{stats.total} AKTİF YAPILACAK</p></div>
+                                <div style={{ textAlign: 'right' }}><div style={{ fontSize: '32px', fontWeight: '900', color: '#34d399' }}>%{stats.perc}</div><div style={{ fontSize: '10px', fontWeight: 'bold', color: '#475569' }}>TAMAMLANDI</div></div>
+                            </div>
+
+                            <div style={{ width: '100%', height: '8px', background: 'rgba(255,255,255,0.05)', borderRadius: '10px', marginBottom: '35px', overflow: 'hidden' }}>
+                                <div style={{ width: `${stats.perc}%`, height: '100%', background: '#10b981', transition: '1s cubic-bezier(0.16, 1, 0.3, 1)' }}></div>
+                            </div>
+
+                            <div className="custom-scroll" style={{ maxHeight: '600px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '15px' }}>
+                                {tasks.map(t => (
+                                    <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: '20px', padding: '22px', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.04)', borderRadius: '25px', opacity: t.completed ? 0.3 : 1 }}>
+                                        <button onClick={() => toggleTask(t.id)} style={{ width: '28px', height: '28px', borderRadius: '8px', border: '2px solid #334155', background: t.completed ? getPriorColor(t.prior) : 'transparent', color: 'white', cursor: 'pointer' }}>
+                                            {t.completed && '✓'}
+                                        </button>
+                                        <div style={{ flex: 1 }}>
+                                            <p style={{ margin: 0, fontSize: '20px', fontWeight: '700', textDecoration: t.completed ? 'line-through' : 'none', color: t.completed ? '#475569' : 'white' }}>{t.text}</p>
+                                            <span style={{ fontSize: '10px', fontWeight: '900', color: getPriorColor(t.prior) }}>{getPriorLabel(t.prior)}</span>
+                                        </div>
+                                        <button onClick={() => setData(data.filter(x => x.id !== t.id))} style={{ background: 'none', border: 'none', color: '#334155', fontSize: '20px', cursor: 'pointer' }}>✕</button>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+
+</html>
